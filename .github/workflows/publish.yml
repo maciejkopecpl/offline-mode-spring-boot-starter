@@ -11,36 +11,72 @@ on:
           - patch
           - minor
           - major
+  pull_request:
+    types: [closed]
+    branches: [master]
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
-  group: publish
+  group: publish-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build
+  prepare:
+    name: Prepare release PR
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
-      - name: Bump version
+          ref: master
+          persist-credentials: false
+      - name: Bump version and create release PR
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_BUMP: ${{ inputs.version_bump }}
         run: |
-          if [ "$GITHUB_REF_TYPE" != "branch" ]; then
-            echo "Publishing requires a branch" >&2
-            exit 1
-          fi
+          set -euo pipefail
+          case "$VERSION_BUMP" in patch|minor|major) ;; *) echo 'Invalid version increment' >&2; exit 1 ;; esac
+          base_sha=$(git rev-parse HEAD)
           python3 .github/scripts/bump_version.py "$VERSION_BUMP"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add build.gradle README.md
-          git commit -m 'Bump release version'
-          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          version=$(python3 -c "import re, pathlib; s=pathlib.Path('build.gradle').read_text(); m=re.findall(r\"(?m)^version = '([0-9]+\\.[0-9]+\\.[0-9]+)'$\", s); assert len(m)==1; print(m[0])")
+          branch="release/$version"
+
+          # Creating a ref fails if it already exists; never update an existing release branch.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/heads/$branch" -f sha="$base_sha" > /dev/null
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" \
+            --arg sha "$base_sha" --arg version "$version" \
+            --rawfile build build.gradle --rawfile readme README.md \
+            '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }", variables: {input: {branch: {repositoryNameWithOwner: $repo, branchName: $branch}, expectedHeadOid: $sha, message: {headline: ("Bump version to " + $version)}, fileChanges: {additions: [{path: "build.gradle", contents: ($build | @base64)}, {path: "README.md", contents: ($readme | @base64)}]}}}}' \
+            | gh api graphql --input - > /dev/null
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
+            -f title="Release $version" -f head="$branch" -f base=master > /dev/null
+
+  publish:
+    name: Build and publish merged release
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'release/') }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release version
+        env:
+          RELEASE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$MERGE_SHA"
+          python3 -c 'import os, pathlib, re; branch = os.environ["RELEASE_BRANCH"]; match = re.fullmatch(r"release/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", branch); assert match, "Invalid release branch"; versions = re.findall(r"(?m)^version = '\''([0-9]+\.[0-9]+\.[0-9]+)'\''$", pathlib.Path("build.gradle").read_text()); assert versions == [branch.removeprefix("release/")], "Branch and merged project version differ"'
       - name: Set up JDK
         uses: actions/setup-java@v5
         with:
@@ -66,11 +102,15 @@ jobs:
           ossrhPassword: ${{ secrets.OSSRHPASSWORD }}
         run: ./gradlew build --info
       - name: Decode
-        run: |
-          echo "${{secrets.SIGNING_SECRET_KEY_RING_FILE}}" > ~/.gradle/secring.kbx.b64
-          base64 -d ~/.gradle/secring.kbx.b64 > ~/.gradle/secring.kbx
-      - name: Publish
-        run: ./gradlew publishToSonatype closeAndReleaseSonatypeStagingRepository -Psigning.keyId=${{secrets.SIGNING_KEY_ID}} -Psigning.password=${{secrets.SIGNING_PASSWORD}} -Psigning.secretKeyRingFile=$(echo ~/.gradle/secring.kbx)
         env:
+          SIGNING_SECRET_KEY_RING_FILE: ${{ secrets.SIGNING_SECRET_KEY_RING_FILE }}
+        run: |
+          umask 077
+          printf '%s' "$SIGNING_SECRET_KEY_RING_FILE" | base64 -d > ~/.gradle/secring.kbx
+      - name: Publish
+        run: ./gradlew publishToSonatype closeAndReleaseSonatypeStagingRepository "-Psigning.keyId=$SIGNING_KEY_ID" "-Psigning.password=$SIGNING_PASSWORD" "-Psigning.secretKeyRingFile=$HOME/.gradle/secring.kbx"
+        env:
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           ossrhUsername: ${{ secrets.OSSRHUSERNAME }} 
           ossrhPassword: ${{ secrets.OSSRHPASSWORD }}
