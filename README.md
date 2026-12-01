@@ -1,8 +1,8 @@
 <h1 align="center">  
-Offline Mode for Spring Boot 
+Offline Mode for Spring Boot
 </h1>
 <p align="center">
-Spring Boot Starter provides an Offline Mode for Spring Boot application.</p>
+A Spring Boot starter that lets your application run without calling external services.</p>
 
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=maciejkopecpl_offline-mode-spring-boot-starter&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=maciejkopecpl_offline-mode-spring-boot-starter)
 [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=maciejkopecpl_offline-mode-spring-boot-starter&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=maciejkopecpl_offline-mode-spring-boot-starter)
@@ -12,9 +12,9 @@ Spring Boot Starter provides an Offline Mode for Spring Boot application.</p>
 
 ## 🚀 Quick start
 
-1. Add dependency to your project
+1. Add the dependency to your project.
 
-Maven
+### Maven
 
 ```xml
 
@@ -25,15 +25,15 @@ Maven
 </dependency>
 ```
 
-Gradle
+### Gradle
 
 ```groovy
 implementation 'pl.maciejkopec:offline-mode-spring-boot-starter:3.0.0'
 ```
 
-2. Enable Offline Mode in `LEARNING` mode
+2. Enable Offline Mode in `learning` mode.
 
-application.yaml
+In `application.yaml`:
 
 ```yaml
 offline-mode:
@@ -41,7 +41,7 @@ offline-mode:
   enabled: true
 ```
 
-3. Mark method with `@OfflineMode` annotation
+3. Annotate a method with `@OfflineMode`.
 
 ```java
 
@@ -55,10 +55,10 @@ class DemoService {
 }
 ```
 
-4. Run your application. This library will capture the returned data and store it in the configured directory (the default is `offline`).
-5. Switch Offline Mode to `SERVING` mode.
+4. Run your application. The starter captures the method's return value and stores it in the configured directory, which defaults to `offline`.
+5. Switch Offline Mode to `serving` mode.
 
-application.yaml
+In `application.yaml`:
 
 ```yaml
 offline-mode:
@@ -66,61 +66,52 @@ offline-mode:
   enabled: true
 ```
 
-When a matching response file exists, the `demo()` method won't be executed. Instead, its recorded return data will be
-served from the file captured in the previous step. If no matching file exists, the method will execute normally.
+If a matching response file exists, the `demo()` method is not executed. Instead, the return value recorded in the previous step is loaded from that file. If no matching file exists, the method runs as usual.
 
-See [documentation](https://github.com/maciejkopecpl/offline-mode-spring-boot-starter/wiki) for more examples.
+See the [documentation](https://github.com/maciejkopecpl/offline-mode-spring-boot-starter/wiki) for more examples.
 
 ## ✔️ Requirements
-#### 3.X version
+#### Version 3.x
 - Spring Boot 4
 - Java 21
 
-#### 2.X version
+#### Version 2.x
 - Spring Boot 3
 - Java 21
 
-#### 1.X version
+#### Version 1.x
 - Spring Boot 2
 - Java 16
 
-## 🧐 What's the purpose?
+## 🧐 Why use Offline Mode?
 
-This starter is useful when you want to avoid calling external services, databases etc. There are a few possible
-use-cases, e.g.
+This starter is useful whenever you need to avoid calls to external services or databases. For example, you can use it:
 
-* when you cannot run all services your application depends on in the local environment, and you want to run your
-  application without calling these services,
-* when you want to avoid calling services that are billed per call,
-* when your development environment is not stable and impacts the development of the service that you own,
-* when data quality is poor or hard to replicate,
-* when you are performing PoC,
-* when the service you want to use is not ready yet, it is easy to mock the response of such service,
-* and more!
+* when some of your application's dependencies are unavailable in your local environment;
+* to avoid using services that charge per request;
+* when an unstable development environment is slowing down your work;
+* when data is unreliable or difficult to reproduce;
+* while building a proof of concept (PoC);
+* when a service you depend on is not ready yet and you need to simulate its responses.
 
-### 💡Why not just use cache?
+### 💡 Why not use a cache?
 
-For the cache to work you first need to make a call. If the returned data depends on the input parameters, that becomes
-a problem, because you need to make many calls to capture data. Also, the cache's main purpose is to avoid expensive
-calls, once data is cached it doesn't change.
+With a cache, you first need to make a call to populate it. If the response depends on the input parameters, you may need to make many calls to capture the data you need. Caches are also primarily designed to avoid repeated, expensive calls; cached data generally remains unchanged until it is refreshed.
 
-With this starter, you can prepare data on your own. You can run your application in `LEARNING` mode to speed this
-process up, but nothing stops you from creating the response file from scratch. It is very easy to provide many
-responses based on the input parameters, which makes this tool great for testing and development!
+With this starter, you can prepare response data yourself. Run your application in `learning` mode to capture responses, or create the response files from scratch. You can provide multiple responses for different input parameters, making this starter useful for development and testing.
 
-### ⚠️Limitations
+### ⚠️ Limitations
 Maps with complex keys are not supported.
 
 ### ⛔ Production use
 
-This is not meant for production! The problems this starter helps to solve are mainly related to lower environments or
-PoC-type projects. If you cannot depend on some service in production then you should look for a different solution.
+This starter is not intended for production use. It is designed to address problems in development and other lower environments, or in proof-of-concept projects. If your production application cannot rely on a service, use a different solution.
 
-It should not be a replacement for caching solution.
+This starter is not a replacement for a caching solution.
 
 ## 👨‍⚖️ License
 
 [MIT](LICENSE)
   <p align="center" style="font-style: italic;">
-Feel free to use any part from this repository.
+Feel free to use any part of this repository.
 </p>
