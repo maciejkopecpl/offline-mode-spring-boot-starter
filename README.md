@@ -113,6 +113,8 @@ This starter is not a replacement for a caching solution.
 
 Run the `Publish` workflow on `master` and select a version increment (the default is `patch`). It creates a `release/<version>` branch and a pull request with the version changes. Review and merge the pull request into `master` to build and publish the merged commit to Sonatype.
 
+The workflow needs either *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests* enabled, or a `RELEASE_PR_TOKEN` secret (a fine-grained PAT with `pull-requests: write`). With the token, the `Build` checks also run on the release pull request.
+
 GitHub Actions must be allowed to create pull requests in the repository settings. Checks for pull requests created with `GITHUB_TOKEN` may require approval from a user with write access. Merge the pull request as a user: events caused by `GITHUB_TOKEN` do not trigger the publication workflow. The existing Sonatype and signing secrets must also be configured.
 
 ## 👨‍⚖️ License

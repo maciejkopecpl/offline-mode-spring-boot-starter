@@ -34,28 +34,65 @@ jobs:
         with:
           ref: master
           persist-credentials: false
-      - name: Bump version and create release PR
+      - name: Bump version and push release branch
+        id: bump
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           VERSION_BUMP: ${{ inputs.version_bump }}
         run: |
           set -euo pipefail
           case "$VERSION_BUMP" in patch|minor|major) ;; *) echo 'Invalid version increment' >&2; exit 1 ;; esac
           base_sha=$(git rev-parse HEAD)
           python3 .github/scripts/bump_version.py "$VERSION_BUMP"
-          version=$(python3 -c "import re, pathlib; s=pathlib.Path('build.gradle').read_text(); m=re.findall(r\"(?m)^version = '([0-9]+\\.[0-9]+\\.[0-9]+)'$\", s); assert len(m)==1; print(m[0])")
+          version=$(sed -nE "s/^version = '([0-9]+\.[0-9]+\.[0-9]+)'$/\1/p" build.gradle)
+          test -n "$version"
           branch="release/$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
-          # Creating a ref fails if it already exists; never update an existing release branch.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+          if gh api "repos/$GH_REPO/git/ref/heads/$branch" > /dev/null 2>&1; then
+            # Left over from an earlier run (e.g. PR creation failed). Reuse it only if it
+            # already carries the expected version; never rewrite an existing release branch.
+            remote_version=$(gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$GH_REPO/contents/build.gradle?ref=$branch" \
+              | sed -nE "s/^version = '([0-9]+\.[0-9]+\.[0-9]+)'$/\1/p")
+            if [ "$remote_version" != "$version" ]; then
+              echo "::error::Branch $branch already exists with version '$remote_version'. Delete it and re-run." >&2
+              exit 1
+            fi
+            echo "Branch $branch already exists with version $version; reusing it."
+            exit 0
+          fi
+
+          gh api --method POST "repos/$GH_REPO/git/refs" \
             -f ref="refs/heads/$branch" -f sha="$base_sha" > /dev/null
-          jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" \
+          jq -n --arg repo "$GH_REPO" --arg branch "$branch" \
             --arg sha "$base_sha" --arg version "$version" \
             --rawfile build build.gradle --rawfile readme README.md \
             '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }", variables: {input: {branch: {repositoryNameWithOwner: $repo, branchName: $branch}, expectedHeadOid: $sha, message: {headline: ("Bump version to " + $version)}, fileChanges: {additions: [{path: "build.gradle", contents: ($build | @base64)}, {path: "README.md", contents: ($readme | @base64)}]}}}}' \
             | gh api graphql --input - > /dev/null
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls" \
-            -f title="Release $version" -f head="$branch" -f base=master > /dev/null
+      - name: Create release PR
+        env:
+          # A PAT / GitHub App token (secret RELEASE_PR_TOKEN) also makes the Build workflow run on the PR.
+          # With GITHUB_TOKEN, enable Settings -> Actions -> General ->
+          # "Allow GitHub Actions to create and approve pull requests".
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          BRANCH: ${{ steps.bump.outputs.branch }}
+        run: |
+          set -euo pipefail
+          existing=$(gh pr list --head "$BRANCH" --base master --state open --json url --jq '.[0].url // empty')
+          if [ -n "$existing" ]; then
+            echo "Release PR already open: $existing"
+            exit 0
+          fi
+          if ! gh pr create --head "$BRANCH" --base master --title "Release $VERSION" \
+              --body "Bumps the project version to \`$VERSION\`. Merging this PR publishes \`$VERSION\` to Maven Central."; then
+            echo "::error::Could not create the release PR. Enable 'Allow GitHub Actions to create and approve pull requests' (Settings -> Actions -> General) or add a RELEASE_PR_TOKEN secret, then re-run this workflow." >&2
+            exit 1
+          fi
 
   publish:
     name: Build and publish merged release
