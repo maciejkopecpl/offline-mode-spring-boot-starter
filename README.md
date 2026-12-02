@@ -21,14 +21,14 @@ A Spring Boot starter that lets your application run without calling external se
 <dependency>
     <groupId>pl.maciejkopec</groupId>
     <artifactId>offline-mode-spring-boot-starter</artifactId>
-    <version>3.0.0</version>
+    <version>3.0.1</version>
 </dependency>
 ```
 
 ### Gradle
 
 ```groovy
-implementation 'pl.maciejkopec:offline-mode-spring-boot-starter:3.0.0'
+implementation 'pl.maciejkopec:offline-mode-spring-boot-starter:3.0.1'
 ```
 
 2. Enable Offline Mode in `learning` mode.
