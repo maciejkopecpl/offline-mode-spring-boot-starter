@@ -115,7 +115,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$MERGE_SHA"
           python3 -c 'import os, pathlib, re; branch = os.environ["RELEASE_BRANCH"]; match = re.fullmatch(r"release/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", branch); assert match, "Invalid release branch"; versions = re.findall(r"(?m)^version = '\''([0-9]+\.[0-9]+\.[0-9]+)'\''$", pathlib.Path("build.gradle").read_text()); assert versions == [branch.removeprefix("release/")], "Branch and merged project version differ"'
       - name: Set up JDK
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
