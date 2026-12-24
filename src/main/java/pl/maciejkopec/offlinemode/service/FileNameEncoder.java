@@ -14,15 +14,15 @@ import java.util.HexFormat;
  */
 final class FileNameEncoder {
 
-  static final char ESCAPE = '=';
-  static final String NULL = ESCAPE + "null";
+  static final char ESCAPE_CHARACTER = '=';
+  static final String NULL = ESCAPE_CHARACTER + "null";
 
   /** Most file systems allow 255 bytes per name, the rest is left for the extension. */
   private static final int MAX_BYTES = 200;
 
   private static final int SHORTENED_PREFIX_BYTES = 120;
   private static final char MAX_ASCII = 0x7F;
-  private static final String FORBIDDEN = "/\\:*?\"<>|%#" + ESCAPE;
+  private static final String FORBIDDEN = "/\\:*?\"<>|%#" + ESCAPE_CHARACTER;
 
   private FileNameEncoder() {}
 
@@ -38,7 +38,7 @@ final class FileNameEncoder {
           || Character.isISOControl(character)
           || FORBIDDEN.indexOf(character) >= 0
           || additionalCharacters.indexOf(character) >= 0) {
-        result.append(ESCAPE).append(String.format("%02X", (int) character));
+        result.append(ESCAPE_CHARACTER).append(String.format("%02X", (int) character));
       } else {
         result.append(character);
       }
@@ -63,7 +63,7 @@ final class FileNameEncoder {
       prefix.append(character);
     }
 
-    return prefix.append(ESCAPE).append("sha256-").append(hash(name)).toString();
+    return prefix.append(ESCAPE_CHARACTER).append("sha256-").append(hash(name)).toString();
   }
 
   /** First 128 bits of SHA-256, in hexadecimal form. */

@@ -95,7 +95,7 @@ public class KeyGenerator {
     final var method = ((MethodSignature) joinPoint.getSignature()).getMethod();
     final var declaringType = method.getDeclaringClass();
     final var targetType = TargetTypeResolver.resolve(joinPoint.getTarget(), declaringType);
-    final var overloaded =
+    final boolean overloaded =
         overloadCache.computeIfAbsent(
             new AnnotatedElementKey(method, targetType),
             ignored -> hasAmbiguousOverload(method, targetType));
