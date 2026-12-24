@@ -3,7 +3,6 @@ package pl.maciejkopec.offlinemode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.maciejkopec.offlinemode.annotation.OfflineMode;
 import pl.maciejkopec.offlinemode.config.AnnotationUsageValidation;
@@ -11,6 +10,7 @@ import pl.maciejkopec.offlinemode.test.TestFullDto;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class AnnotationUsageValidationTest {
 
   @InjectMocks private AnnotationUsageValidation annotationUsageValidation;
-  @Mock private Object object;
 
   @Test
   void shouldThrowExceptionWhenMissingElementClass() {
@@ -43,10 +42,50 @@ class AnnotationUsageValidationTest {
     assertThat(exception).hasMessageContaining("Define keyClass() in OfflineMode annotation");
   }
 
+  @Test
+  void shouldThrowExceptionForAsynchronousReturnType() {
+    final var object = new TestClassAsynchronous();
+    IllegalArgumentException exception =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> annotationUsageValidation.postProcessAfterInitialization(object, null));
+
+    assertThat(exception).hasMessageContaining("does not support asynchronous");
+  }
+
+  @Test
+  void shouldAcceptTypesDefinedInMethodSignature() {
+    final var object = new TestClassGeneric();
+
+    assertThat(annotationUsageValidation.postProcessAfterInitialization(object, null))
+        .isSameAs(object);
+  }
+
+  private static class TestClassAsynchronous {
+
+    @OfflineMode
+    private CompletableFuture<TestFullDto> test() {
+      return CompletableFuture.completedFuture(null);
+    }
+  }
+
+  private static class TestClassGeneric {
+
+    @OfflineMode
+    private List<TestFullDto> list() {
+      return List.of();
+    }
+
+    @OfflineMode
+    private Map<String, TestFullDto> map() {
+      return Map.of();
+    }
+  }
+
   private static class TestClassMisconfiguredCollection {
 
     @OfflineMode
-    private List<TestFullDto> test() {
+    private List test() {
       return List.of();
     }
   }
@@ -54,7 +93,7 @@ class AnnotationUsageValidationTest {
   private static class TestClassMisconfiguredMap {
 
     @OfflineMode
-    private Map<String, TestFullDto> test() {
+    private Map test() {
       return Map.of();
     }
   }
