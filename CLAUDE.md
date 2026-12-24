@@ -33,13 +33,13 @@ This is a Spring Boot auto-configuration starter library (not an application). I
 **Request flow:**
 1. `@OfflineMode` annotation is placed on a Spring bean method
 2. `OfflineModeAspect` intercepts the call via `@Around` advice
-3. `KeyGenerator` produces a filename key — either argument-based (`ClassName_methodName_arg1~arg2`) or SpEL-based via `@OfflineMode(key = "#param.id")`)
+3. `KeyGenerator` produces a filename key — either argument-based (`ClassName_methodName_arg1~arg2`, escaped by `FileNameEncoder`; non-simple arguments are hashed from their JSON form) or SpEL-based via `@OfflineMode(key = "#param.id")`. `OfflineKey` also carries the name used up to 3.0.x, which is still read as a fallback
 4. `FileHandler` reads/writes JSON files from the configured `offline-mode.path` directory (defaults to `offline/`)
 5. `ResponseCaptor` orchestrates the above and handles Jackson deserialization, including Collection, Map, and array return types
 
 **Auto-configuration entry point:** `OfflineModeAutoConfiguration` — activated only when `offline-mode.enabled=true`. It wires `KeyGenerator` → `FileHandler` → `ResponseCaptor` → `OfflineModeAspect`.
 
-**Type handling:** For generic return types (collections, maps, arrays), `@OfflineMode` requires `elementClass` and/or `keyClass` attributes to aid Jackson deserialization. Maps with complex keys are not supported.
+**Type handling:** Types are read from the generic return type of the method. `elementClass` and `keyClass` override them and are required only for raw collections and maps. Asynchronous, reactive and stream types are rejected at startup. Maps with complex keys are not supported.
 
 **Validation:** `AnnotationUsageValidation` (a `BeanPostProcessor`) validates correct annotation usage at startup.
 
@@ -49,11 +49,11 @@ This is a Spring Boot auto-configuration starter library (not an application). I
 |---|---|---|
 | `offline-mode.enabled` | `false` | Master switch |
 | `offline-mode.mode` | `SERVING` | Operating mode |
-| `offline-mode.path` | `offline` | Directory for JSON files (supports `classpath:` prefix) |
+| `offline-mode.path` | `offline` | Directory for JSON files, relative to the working directory (supports `classpath:` and `file:` prefixes) |
 
 ## Key dependencies
 
 - Spring Boot 4 / Java 21
-- AspectJ (compile-time weaving via `spring-boot-starter-aspectj`)
+- AspectJ annotations with Spring AOP proxies (via `spring-boot-starter-aspectj`), so self-invocations are not intercepted
 - Jackson (via `spring-boot-starter-json`) — note: uses `tools.jackson` package (Jackson 3.x)
 - Lombok

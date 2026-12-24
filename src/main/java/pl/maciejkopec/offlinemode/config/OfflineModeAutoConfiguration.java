@@ -29,7 +29,7 @@ public class OfflineModeAutoConfiguration {
     final var METHOD = "offlineModeAspect()";
     log.debug("Entering {}", METHOD);
 
-    final var keyGenerator = new KeyGenerator();
+    final var keyGenerator = new KeyGenerator(objectMapper);
     final var fileHandler = new FileHandler(configuration, resourceLoader);
     final var responseCaptor =
         new ResponseCaptor(keyGenerator, fileHandler, configuration, objectMapper);
@@ -40,7 +40,7 @@ public class OfflineModeAutoConfiguration {
   }
 
   @Bean
-  public BeanPostProcessor annotationUsageValidationBean() {
+  public static BeanPostProcessor annotationUsageValidationBean() {
     final var METHOD = "annotationUsageValidationBean()";
     log.debug("Entering {}", METHOD);
     final var annotationUsageValidation = new AnnotationUsageValidation();

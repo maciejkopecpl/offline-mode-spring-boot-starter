@@ -4,10 +4,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
-import tools.jackson.databind.JavaType;
-import tools.jackson.databind.ObjectMapper;
+import org.springframework.core.GenericTypeResolver;
 import pl.maciejkopec.offlinemode.annotation.OfflineMode;
 import pl.maciejkopec.offlinemode.config.OfflineModeConfiguration;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Collection;
 import java.util.Map;
@@ -30,83 +32,88 @@ public class ResponseCaptor {
     log.debug("Entering {}", METHOD);
 
     final var key = keyGenerator.generate(joinPoint, offlineMode);
-    final var signature = joinPoint.getSignature();
-    final var returnType = ((MethodSignature) signature).getReturnType();
 
-    final var jsonFile = fileHandler.read(key);
+    if (!LEARNING.equals(configuration.getMode())) {
+      final var json = fileHandler.read(key);
+      if (json.isPresent()) {
+        final var value =
+            objectMapper.<Object>readValue(json.get(), resolveReturnType(joinPoint, offlineMode));
 
-    if (Mode.isLearningEnabled(configuration.getMode())) {
-      if (Mode.LEARNING_SKIP_EXISTING.equals(configuration.getMode()) && jsonFile.isPresent()) {
-
-        final var clazz = offlineMode.elementClass();
-
-        final var valueType = resolveReturnType(offlineMode, returnType, clazz);
-        final var value = objectMapper.readValue(jsonFile.get(), valueType);
-
-        log.debug("Read existing file for key = {}", key);
-        log.debug("Leaving {}", METHOD);
-
+        log.debug("Leaving {}, read existing file for key={}", METHOD, key);
         return value;
-      } else {
-
-        final var object = joinPoint.proceed();
-
-        final var serializedObject = objectMapper.writeValueAsString(object);
-
-        fileHandler.write(key, serializedObject);
-
-        log.debug("Generated file for key = {}", key);
-        log.debug("Leaving {}", METHOD);
-        return object;
-      }
-    } else {
-
-      if (jsonFile.isPresent()) {
-        final var clazz = offlineMode.elementClass();
-
-        final var valueType = resolveReturnType(offlineMode, returnType, clazz);
-        final var value = objectMapper.readValue(jsonFile.get(), valueType);
-
-        log.debug("Leaving {}", METHOD);
-        return value;
-      } else {
-        log.warn(
-            "No captured data found for '{}' in {}, calling actual method. Switch to '{}' mode to generate offline file.",
-            key,
-            configuration.getPath(),
-            LEARNING);
-        final var proceed = joinPoint.proceed();
-
-        log.debug("Leaving {}", METHOD);
-        return proceed;
       }
     }
+
+    if (!Mode.isLearningEnabled(configuration.getMode())) {
+      log.warn(
+          "No captured data found for '{}' in {}, calling actual method. Switch to '{}' mode to generate offline file.",
+          key.name(),
+          configuration.getPath(),
+          LEARNING);
+      return joinPoint.proceed();
+    }
+
+    final var object = joinPoint.proceed();
+    save(key, object);
+
+    log.debug("Leaving {}", METHOD);
+    return object;
+  }
+
+  /** The actual call has already succeeded, so a problem with recording it must not break it. */
+  private void save(final OfflineKey key, final Object object) {
+    final String serializedObject;
+    try {
+      serializedObject = objectMapper.writeValueAsString(object);
+    } catch (final JacksonException e) {
+      log.error("Failed to serialize a response for key {}", key.name(), e);
+      return;
+    }
+
+    fileHandler.write(key, serializedObject);
   }
 
   private JavaType resolveReturnType(
-      final OfflineMode offlineMode, final Class<?> returnType, final Class<?> clazz) {
-    final var METHOD = "resolveReturnType(OfflineMode, Class, Class<?>)";
+      final ProceedingJoinPoint joinPoint, final OfflineMode offlineMode) {
+    final var METHOD = "resolveReturnType(ProceedingJoinPoint, OfflineMode)";
     log.debug("Entering {}", METHOD);
 
+    final var method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+    final var targetType =
+        TargetTypeResolver.resolve(joinPoint.getTarget(), method.getDeclaringClass());
+    final var typeFactory = objectMapper.getTypeFactory();
+    final var declaredType =
+        typeFactory.constructType(
+            GenericTypeResolver.resolveType(method.getGenericReturnType(), targetType));
+
+    final var rawClass = declaredType.getRawClass();
+    final var elementType = override(offlineMode.elementClass(), declaredType.getContentType());
+
     final JavaType type;
-    if (Map.class.isAssignableFrom(returnType)) {
+    if (Void.class.equals(offlineMode.elementClass())
+        && Void.class.equals(offlineMode.keyClass())) {
+      type = declaredType;
+    } else if (Map.class.isAssignableFrom(rawClass)) {
       type =
-          objectMapper
-              .getTypeFactory()
-              .constructMapType((Class<? extends Map>) returnType, offlineMode.keyClass(), clazz);
-    } else if (Collection.class.isAssignableFrom(returnType)) {
-      type =
-          objectMapper
-              .getTypeFactory()
-              .constructCollectionType((Class<? extends Collection>) returnType, clazz);
-    } else if (returnType.isArray()) {
-      type = objectMapper.getTypeFactory().constructArrayType(clazz);
+          typeFactory.constructMapType(
+              rawClass.asSubclass(Map.class),
+              override(offlineMode.keyClass(), declaredType.getKeyType()),
+              elementType);
+    } else if (Collection.class.isAssignableFrom(rawClass)) {
+      type = typeFactory.constructCollectionType(rawClass.asSubclass(Collection.class), elementType);
+    } else if (rawClass.isArray()) {
+      type = typeFactory.constructArrayType(elementType);
     } else {
-      type = objectMapper.getTypeFactory().constructType(returnType);
+      type = declaredType;
     }
 
     log.debug("Leaving {}, type={}", METHOD, type);
-
     return type;
+  }
+
+  private JavaType override(final Class<?> explicitClass, final JavaType declaredType) {
+    return Void.class.equals(explicitClass)
+        ? declaredType
+        : objectMapper.getTypeFactory().constructType(explicitClass);
   }
 }

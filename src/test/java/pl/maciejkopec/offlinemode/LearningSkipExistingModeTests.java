@@ -21,7 +21,7 @@ import static pl.maciejkopec.offlinemode.LearningSkipExistingModeTests.TEST_FILE
     value = "classpath:application.yaml",
     properties = {
       "offline-mode.mode=learning_skip_existing",
-      "offline-mode.path=" + TEST_FILES_PATH
+      "offline-mode.path=classpath:" + TEST_FILES_PATH
     })
 class LearningSkipExistingModeTests {
 

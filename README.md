@@ -55,7 +55,7 @@ class DemoService {
 }
 ```
 
-4. Run your application. The starter captures the method's return value and stores it in the configured directory, which defaults to `offline`.
+4. Run your application. The starter captures the method's return value and stores it in the configured directory, which defaults to `offline` in the working directory of the application.
 5. Switch Offline Mode to `serving` mode.
 
 In `application.yaml`:
@@ -100,8 +100,35 @@ With a cache, you first need to make a call to populate it. If the response depe
 
 With this starter, you can prepare response data yourself. Run your application in `learning` mode to capture responses, or create the response files from scratch. You can provide multiple responses for different input parameters, making this starter useful for development and testing.
 
+### 📁 Location of response files
+
+| `offline-mode.path` | Location |
+|---|---|
+| `offline` (default), `/data/offline` | Directory in the file system. Relative paths start in the working directory. |
+| `file:./offline` | Same as above. |
+| `classpath:offline` | Directory on the classpath. |
+
+If a file is not found for a path without a prefix, the location used by versions up to 3.0.x (usually the classpath) is also checked.
+
+### 🔑 File names
+
+By default, a file is named `<class>_<method>_<arguments>.json`, with arguments separated by `~`:
+
+* simple values (text, numbers, dates, enums) are used as they are, except for `~`, control characters, non-ASCII characters and `/ \ : * ? " < > | % # =`, which are replaced with `=` and the hexadecimal code of each UTF-8 byte, for example `=2F` for `/`;
+* `null` is written as `=null`;
+* other objects are replaced with a hash of their JSON form, so properties ignored by Jackson do not affect the name;
+* if there are annotated overloads with the same number of parameters, parameter types are added after the method name, for example `find(java.lang.String)`;
+* long names are shortened and end with a hash.
+
+Use `@OfflineMode(key = "...")` with a SpEL expression to define your own name. The easiest way to learn a name is to run the application in `learning` mode, or to check the warning logged in `serving` mode when a file is missing.
+
+Files with names created by versions up to 3.0.x are still read. The only exceptions are overloaded and inherited methods, because their old names could belong to a different method. A warning with the new name is logged for them.
+
 ### ⚠️ Limitations
-Maps with complex keys are not supported.
+* Maps with complex keys are not supported.
+* Asynchronous, reactive and stream return types (such as `CompletableFuture`, `Mono` or `Stream`) are not supported and fail at startup.
+* Methods are intercepted by Spring proxies, so `this.method()` calls inside the same bean are not intercepted.
+* `elementClass` and `keyClass` are needed only for raw collections and maps, or to deserialize elements to a more specific class.
 
 ### ⛔ Production use
 

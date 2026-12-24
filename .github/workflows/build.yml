@@ -8,9 +8,10 @@ on:
     - master
 
 permissions:
+  actions: read
   checks: write
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
 
 jobs:
   build:
@@ -50,6 +51,8 @@ jobs:
             echo 'Sonar Token set.'
             echo 'available=true' >> "$GITHUB_OUTPUT"
           fi
+      - name: Test release scripts
+        run: python3 -m unittest discover -s .github/scripts
       - name: Compile
         run: ./gradlew compileJava
       - name: Test
