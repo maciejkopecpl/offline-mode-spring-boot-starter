@@ -71,6 +71,10 @@ If a matching response file exists, the `demo()` method is not executed. Instead
 See the [documentation](https://github.com/maciejkopecpl/offline-mode-spring-boot-starter/wiki) for more examples.
 
 ## ✔️ Requirements
+#### Version 4.x
+- Spring Boot 4
+- Java 21
+
 #### Version 3.x
 - Spring Boot 4
 - Java 21
@@ -82,6 +86,23 @@ See the [documentation](https://github.com/maciejkopecpl/offline-mode-spring-boo
 #### Version 1.x
 - Spring Boot 2
 - Java 16
+
+## ⬆️ Migrating from 3.x to 4.x
+
+Most applications only need to change the version. Check the points below if they apply to you.
+
+| If you | Then |
+|---|---|
+| use `@OfflineMode` on methods returning asynchronous, reactive or stream types (`CompletableFuture`, `Mono`, `Stream`) | Move the annotation to a method that returns the value directly. Otherwise, the application fails at startup. |
+| have recordings of overloaded methods with the same number of parameters, or of methods inherited from another class | Rename the files to the names given in the logged warnings, or record them again. Until then, the old files are ignored and **the actual method is called**. |
+| set `offline-mode.path` without a prefix, or use the default | New recordings are saved in the file system, relative to the working directory. Add the `classpath:` prefix to keep saving them on the classpath. Existing recordings are still found in the old location. |
+| use `KeyGenerator` or `FileHandler` directly | Adjust your code to their new signatures. |
+
+Also note that:
+
+* Other recordings with old names are still read. If you record them again, a file with a new name may be created next to the old one. See [File names](#-file-names).
+* A recorded response is now served before aspects with the default order run, so transactions and caching are skipped for that call.
+* `elementClass` and `keyClass` are no longer needed for types such as `List<User>`. You can keep them.
 
 ## 🧐 Why use Offline Mode?
 
